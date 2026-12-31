@@ -6,6 +6,7 @@ import { readFileSync } from 'fs'
 import { PassThrough } from 'stream';
 import { EOL } from 'os'
 import { load } from 'js-yaml'
+import { Agent } from 'undici'
 
 // cronicle should send job json to stdin
 let job = {}
@@ -88,12 +89,24 @@ if (KUBE_CONFIG && KUBE_CONFIG.trim() !== "") {
 }
 else { kc.loadFromDefault() }
 
+// Watches and logs stay silent for as long as the script does. The HTTP client (undici) drops a
+// connection after 5 idle minutes, and Watch after 30 seconds, which would look like a crash and
+// delete the pod. Turn both limits off: TCP keep-alive still detects dead connections.
+const createDispatcher = kc.createDispatcher.bind(kc)
+kc.createDispatcher = (...args) => (createDispatcher(...args) || new Agent()).compose(
+  (dispatch) => (opts, handler) => dispatch({ ...opts, bodyTimeout: 0 }, handler)
+)
+
 const k8sApi = kc.makeApiClient(CoreV1Api);
 const watch = new Watch(kc);
+watch.requestTimeoutMs = 2 ** 31 - 1 // the longest timer Node allows, about 24 days
 const batchV1Api = kc.makeApiClient(BatchV1Api);
 const appsV1Api = kc.makeApiClient(AppsV1Api)
 const log = new Log(kc);
 // let metricsClient = new Metrics(kc)
+
+// stopping a watch or log ourselves also ends it with an error
+const isAbort = (err) => err.name === 'AbortError'
 
 // ------ ABORT/SHUTDOWN ------
 
@@ -492,6 +505,10 @@ async function startJobEventWatch(namespace, objName) {
 async function runPod(namespace = 'default') {
 
   const logStream = new PassThrough();
+  // without a handler, an error on the log connection would end the plugin before it cleans up
+  logStream.on('pipe', (source) => source.on('error', (err) => {
+    if (!isAbort(err)) printWarning('Log stream failed: ' + err.message)
+  }));
 
   logStream.on('data', (chunk) => {
     String(chunk).trim().split('\n').forEach(line => {
@@ -605,7 +622,7 @@ async function runPod(namespace = 'default') {
       else { printWarning(`Job is set to keep pod ${objName}. Please remove it manually later from the cluster`) }
 
 
-      if (err && err.type !== 'aborted') { // unexpected error
+      if (err && !isAbort(err)) { // unexpected error
         printError(err)
         printJSONMessage(1, 1, 'Pod crashed')
       }
@@ -645,6 +662,7 @@ async function runJob(namespace = 'default') {
     catch (err) { printWarning("Failed to start event watch") }
 
     let jobActive = false
+    let jobFinished = false
 
     jobWatchRequest = await watch.watch(`/apis/batch/v1/namespaces/${namespace}/jobs`, {}
       , async (type, obj) => { // watch Process       
@@ -674,7 +692,9 @@ async function runJob(namespace = 'default') {
             }
 
 
-        if (obj.status?.conditions) { // condition prop indicates job completion
+        if (obj.status?.conditions && !jobFinished) { // condition prop indicates job completion
+
+          jobFinished = true // more events can arrive while we are pulling logs
 
         
           if (obj.status.conditions.some(e => e.type === 'Complete')) {
@@ -726,7 +746,7 @@ async function runJob(namespace = 'default') {
           catch (err) { printWarning(`Job deletion request failed, delete ${objName} job manually using kubectl or other tool`) }
         }
 
-        if (err && err.type !== 'aborted') { // unexpected error
+        if (err && !isAbort(err)) { // unexpected error
           printError(err)
           printJSONMessage(1, 1, 'Job/Pod crashed')
         }
