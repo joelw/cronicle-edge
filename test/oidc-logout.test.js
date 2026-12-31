@@ -157,7 +157,7 @@ function invokeBackchannel(user, token, overrides) {
 function invokeLocalLogout(user, sessionId) {
 	return new Promise((resolve) => {
 		user.api_logout({
-			request: { headers: { 'user-agent': 'test' } },
+			request: { method: 'POST', headers: { 'user-agent': 'test' } },
 			response: { setHeader: function() {} },
 			params: {}, query: {}, cookies: {}, ip: '127.0.0.1',
 			_oidc_secrets: { session_id: sessionId }
@@ -375,7 +375,7 @@ test('OAuth callback exposes the authenticated user to before_login hooks', asyn
 	};
 
 	await new Promise((resolve) => user.api_callback({
-		request: { headers: { 'user-agent': 'test' } },
+		request: { method: 'POST', headers: { 'user-agent': 'test' } },
 		response: { setHeader: function() {}, writeHead: function() {}, end: function() {} },
 		params: { code: 'auth-code', state: 'state.Home' },
 		query: {},
@@ -630,7 +630,7 @@ test('Back-channel logout cannot be undone by an in-flight session resume', asyn
 	};
 
 	const response = await new Promise((resolve) => user.api_resume_session({
-		request: { headers: { 'user-agent': 'test' } }, params: {}, query: {}, cookies: {}, ip: '127.0.0.1',
+		request: { method: 'POST', headers: { 'user-agent': 'test' } }, params: {}, query: {}, cookies: {}, ip: '127.0.0.1',
 		_oidc_secrets: { session_id: session.id }
 	}, resolve));
 
@@ -719,7 +719,7 @@ test('Local logout remains unchanged when OIDC logout is disabled', async () => 
 		username: 'alice', active: 1, email: 'a@example.com', full_name: 'Alice'
 	}, (err) => err ? reject(err) : resolve()));
 	const args = {
-		request: { headers: { 'user-agent': 'test' } },
+		request: { method: 'POST', headers: { 'user-agent': 'test' } },
 		response: { setHeader: () => {} },
 		params: {}, query: {}, cookies: {}, ip: '127.0.0.1',
 		_oidc_secrets: { session_id: session.id }
@@ -749,7 +749,7 @@ test('Password sessions never trigger the configured OIDC logout', async () => {
 		username: 'alice', active: 1, email: 'a@example.com', full_name: 'Alice'
 	}, (err) => err ? reject(err) : resolve()));
 	const args = {
-		request: { headers: { 'user-agent': 'test' } }, response: { setHeader: () => {} },
+		request: { method: 'POST', headers: { 'user-agent': 'test' } }, response: { setHeader: () => {} },
 		params: {}, query: {}, cookies: {}, ip: '127.0.0.1',
 		_oidc_secrets: { session_id: session.id }
 	};
@@ -797,7 +797,7 @@ test('RP logout deletes local state before returning an unreachable IdP URL', as
 	}, (err) => err ? reject(err) : resolve()));
 	const headers = {};
 	const args = {
-		request: { headers: { 'user-agent': 'test', cookie: '[REDACTED]' } },
+		request: { method: 'POST', headers: { 'user-agent': 'test', cookie: '[REDACTED]' } },
 		response: { setHeader: (name, value) => { headers[name] = value; } },
 		params: {
 			end_session_url: 'https://attacker.example/logout',
