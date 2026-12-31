@@ -811,7 +811,7 @@ Class.subclass( Page.Base, "Page.Home", {
 		app.confirm( '<span style="color:red">Abort Job</span>', `This will prevent job &ldquo;<b> ${job.id}</b>&rdquo; (${job.event_title}) to get into the next cycle. Do you want to continue?</br>`, "Suspend", function(result) {
 			if (result) {
 				app.showProgress( 1.0, "Suspending job..." );
-				app.api.post( 'app/update_job', { suspended: true, id: job.id, hostname: job.hostname }, function(resp) {
+				app.api.post( 'app/update_job', { suspended: true, id: job.id }, function(resp) {
 					app.hideProgress();
 					app.showMessage('success', "Job suspended successfully.");
 				} );
